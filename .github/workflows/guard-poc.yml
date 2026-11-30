@@ -1,0 +1,27 @@
+name: Guard PoC
+# Reproduces the broken security guard in jax-ml/jax-tpu-embedding/.github/workflows/tpu_test.yml.
+# The guard's stated intent: "Prevent untrusted fork code from executing on internal self-hosted VMs."
+# It checks github.event.repository.fork, which for a pull_request event is the BASE repo (always fork=false),
+# NOT the PR source (github.event.pull_request.head.repo). So it passes for fork PRs and runs their code.
+on:
+  pull_request:
+jobs:
+  protected-job:
+    # SECURITY GUARD (verbatim from the target, owner changed): intended to block fork code.
+    if: github.event.repository.fork == false && github.repository_owner == 'roshanvijay37'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Show the guard evaluated TRUE for a fork PR (guard bypassed)
+        run: |
+          echo "=== GUARD EVALUATION ==="
+          echo "github.event.repository.fork             = ${{ github.event.repository.fork }}    <- the guard checks THIS (base repo, always false)"
+          echo "github.event.pull_request.head.repo.fork = ${{ github.event.pull_request.head.repo.fork }}    <- the REAL fork status of the PR source"
+          echo "head.repo.full_name = ${{ github.event.pull_request.head.repo.full_name }}"
+          echo "base repo           = ${{ github.repository }}"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run a repo script (PR-controlled, exactly like the target's 'bash tools/install_bazelisk.sh')
+        run: bash ./ci/poc_marker.sh
